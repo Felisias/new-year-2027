@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#153d3b"><title>Дубай · Наши дни вместе</title>
+<style>
+*{box-sizing:border-box}html{min-height:100%;background:#c9ae88}body{margin:0;min-height:100vh;min-height:100svh;display:grid;place-items:center;padding:24px;color:#213e3b;font:16px/1.5 system-ui,sans-serif;background:radial-gradient(ellipse at 12% 8%,#fff5d5 0,transparent 65%),linear-gradient(130deg,#d9bc97,#a78360)}
+.card{position:relative;width:min(100%,430px);padding:38px 28px 30px;background:linear-gradient(145deg,#244f4c,#123b3b 80%);box-shadow:0 12px 30px #4c352a55,0 30px 60px #54341633;border-radius:12px;border:1px solid #d5bd85;color:#f8e9be;text-align:center}
+.card:before{content:"";position:absolute;inset:10px;border:1px solid #c9ab72aa;border-radius:6px;pointer-events:none}
+.tag{font-size:11px;letter-spacing:3.3px;text-transform:uppercase;color:#ead7a6}.icon{font-size:35px;margin:17px 0 0}.title{font:italic 48px/1.15 Georgia,serif;margin:10px 0 5px;color:#f7e7b6}.subtitle{font:italic 21px Georgia,serif;margin:0 0 23px}.copy{font-size:14px;color:#f7eed4;margin:0 0 20px}.label{display:block;font-size:12px;letter-spacing:1px;text-align:left;margin-bottom:8px;color:#f7e9bc}
+input{display:block;width:100%;text-align:center;appearance:none;background:#fff9e9;border:1px solid #d8c28d;color:#213e3b;outline:none;border-radius:8px;font:700 20px/1.4 ui-monospace,monospace;padding:13px 10px;letter-spacing:1.2px;text-transform:uppercase}input:focus{box-shadow:0 0 0 3px #d5ba7977}
+button{border:none;background:#e8c982;color:#22453e;font:700 15px system-ui,sans-serif;border-radius:8px;padding:13px 16px;width:100%;margin-top:13px;cursor:pointer}button:active{transform:translateY(1px)}button:disabled{opacity:.55;cursor:wait}.hint{border:0;background:transparent;color:#e5ca88;text-decoration:underline;font-weight:400;font-size:13px;padding:8px 0;margin-top:8px}.status{min-height:42px;font-size:13px;color:#fff4d3;display:grid;place-content:center;margin:8px 0 0}.fine{font:italic 14px Georgia,serif;opacity:.85}
+@media(max-width:350px){.card{padding:26px 20px}input{font-size:17px}}
+</style></head>
+<body><main class="card"><div class="tag">Семейный альбом · 2027</div><div class="icon" aria-hidden="true">✦</div><h1 class="title">Дубай</h1><p class="subtitle">Наши дни вместе</p><p class="copy">Мамочка, это маленькое путешествие в наши воспоминания. Чтобы открыть книгу, найди секретный код на пазле.</p>
+<form id="lock"><label class="label" for="code">ТАЙНЫЙ КОД</label><input id="code" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="24" placeholder="•• •• •• •• •• ••" required><button id="open" type="submit">Открыть альбом <span aria-hidden="true">✦</span></button></form>
+<button class="hint" id="hint" type="button">Нужна подсказка?</button><p class="status" id="status" role="status" aria-live="polite"></p><div class="fine">С любовью, Никита</div></main>
+<script>
+(()=>{'use strict';
+const cfg={salt:"BiZlDoIQGdOi+aPeB9SgNw==",nonce:"S7VToyfoTXYdJfpp",iterations:600000};
+const form=document.querySelector('#lock'),input=document.querySelector('#code'),status=document.querySelector('#status'),button=document.querySelector('#open');
+let busy=false,ciphertext=null;
+function bytes(s){return Uint8Array.from(atob(s),x=>x.charCodeAt(0))}
+function normalized(s){return s.toUpperCase().replace(/[\s\-]/g,'')}
+function format(s){return normalized(s).replace(/[^A-Z2-9]/g,'').slice(0,12).match(/.{1,2}/g)?.join(' ')||''}
+input.addEventListener('input',()=>{input.value=format(input.value);status.textContent=''});
+document.querySelector('#hint').addEventListener('click',()=>{status.textContent='На каждом из шести крупных предметов есть маленькая метка из двух символов. Читай слева направо: сначала верхний ряд, затем нижний.'});
+form.addEventListener('submit',async e=>{
+ e.preventDefault();if(busy)return;
+ const code=normalized(input.value);
+ if(!/^[A-Z2-9]{12}$/.test(code)){status.textContent='Нужно найти все шесть пар символов.';return}
+ if(!window.isSecureContext||!crypto.subtle){status.textContent='Открой эту страницу по HTTPS в обычном браузере.';return}
+ busy=true;button.disabled=true;input.disabled=true;status.textContent='Открываем книгу…';
+ try{
+  if(!ciphertext){const response=await fetch('./album.bin',{cache:'force-cache',credentials:'omit',referrerPolicy:'no-referrer'});if(!response.ok)throw Error('download');ciphertext=await response.arrayBuffer()}
+  const material=await crypto.subtle.importKey('raw',new TextEncoder().encode(code),'PBKDF2',false,['deriveKey']);
+  const key=await crypto.subtle.deriveKey({name:'PBKDF2',salt:bytes(cfg.salt),iterations:cfg.iterations,hash:'SHA-256'},material,{name:'AES-GCM',length:256},false,['decrypt']);
+  let clear;try{clear=await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes(cfg.nonce)},key,ciphertext)}catch{status.textContent='Пока не получилось. Проверь символы и порядок меток.';return}
+  const unpacked=await new Response(new Blob([clear]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();const page=new TextDecoder('utf-8',{fatal:true}).decode(unpacked);
+  if(!page.startsWith('<!doctype html>'))throw Error('format');
+  input.value='';document.open();document.write(page);document.close();
+ }catch(e){status.textContent='Не удалось загрузить книгу. Проверь интернет и попробуй снова.'}
+ finally{busy=false;button.disabled=false;input.disabled=false}
+});
+})();
+</script></body></html>
